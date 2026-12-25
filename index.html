@@ -1,0 +1,628 @@
+admin_v2_html = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Smart Print Studio — Admin Dashboard v2</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success: #10b981;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; background: var(--bg); color: var(--text); display: flex; flex-direction: column; min-height: 100vh; }
+    header {
+      background: var(--panel); border-bottom: 1px solid var(--border);
+      padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    header h1 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #064e3b; color: #6ee7b7; }
+    .badge.warn { background: #78350f; color: #fcd34d; }
+    .main { display: grid; grid-template-columns: 300px 1fr 320px; gap: 14px; padding: 12px; flex: 1; }
+    @media (max-width: 1100px) {
+      .main { grid-template-columns: 1fr; }
+      .order-workspace { order: 1; }
+      .order-controls { order: 2; }
+      .order-qr { order: 3; }
+    }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .card h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    label { font-size: 13px; color: #cbd5e1; display: flex; justify-content: space-between; margin-bottom: 6px; font-weight: 500; }
+    
+    /* Phone-friendly range sliders */
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 8px; border-radius: 999px;
+      background: #0f172a; border: 1px solid var(--border); outline: none; margin: 6px 0 10px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: var(--accent); border: 2px solid #ffffff; cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: var(--accent); border: 2px solid #ffffff; cursor: pointer;
+    }
+
+    select, input[type="number"], input[type="text"] {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 12px; font-size: 14px;
+    }
+    input[type="color"] {
+      width: 100%; height: 42px; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 10px; padding: 4px; cursor: pointer;
+    }
+    button {
+      background: var(--accent); color: white; border: none; border-radius: 10px;
+      padding: 12px 14px; font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.15s;
+      min-height: 44px;
+    }
+    button:active { transform: scale(0.98); }
+    button:hover { background: var(--accent-hover); }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+    button.success { background: var(--success); }
+    button.success:hover { background: #059669; }
+    button.danger { background: var(--danger); }
+    button.danger:hover { background: #dc2626; }
+    button.active-mode { background: #0284c7; border: 2px solid #7dd3fc; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-row > button { flex: 1; min-width: 100px; }
+
+    /* Touch Pad / Nudge Controls */
+    .nudge-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      max-width: 240px; margin: 4px auto;
+    }
+    .nudge-grid button { padding: 10px; font-size: 16px; min-height: 44px; }
+
+    #qrBox { background: white; padding: 10px; border-radius: 10px; width: fit-content; margin: 0 auto; }
+    .room-id { font-family: monospace; background: var(--bg); padding: 8px 10px; border-radius: 8px; text-align: center; font-size: 13px; color: #38bdf8; }
+    .queue-list { display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow-y: auto; }
+    .queue-item {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+      display: flex; gap: 10px; align-items: center; cursor: pointer;
+    }
+    .queue-item:hover { border-color: var(--accent); }
+    .queue-item img { width: 52px; height: 52px; object-fit: cover; border-radius: 8px; background: #000; }
+    .queue-meta { font-size: 13px; line-height: 1.4; }
+    .canvas-wrap {
+      background: #020617; border: 2px dashed var(--border); border-radius: 14px;
+      display: flex; align-items: center; justify-content: center; min-height: 360px; padding: 8px;
+      position: relative; overflow: hidden; touch-action: none;
+    }
+    canvas {
+      max-width: 100%; max-height: 480px; border-radius: 4px; background: #ffffff;
+      cursor: grab; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    canvas:active { cursor: grabbing; }
+    .status-line { font-size: 13px; color: #38bdf8; text-align: center; min-height: 18px; line-height: 1.4; }
+    .hint { font-size: 12px; color: var(--muted); line-height: 1.4; }
+    .slider-box { background: rgba(15,23,42,0.6); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Smart Print Studio <span style="font-weight:400; color:var(--muted); font-size:13px;">| Admin v2</span></h1>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <span id="connStatus" class="badge warn">Connecting...</span>
+      <button class="danger" style="padding:8px 12px; min-height:38px;" onclick="clearAll()">Clear</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <!-- Left Column: QR & Live Customer Queue -->
+    <div class="card order-qr">
+      <h2>Customer QR Upload</h2>
+      <div id="qrBox"></div>
+      <div class="room-id" id="roomIdText">Initializing...</div>
+      <div class="hint">
+        Host <b>admin-v2.html</b> & <b>customer.html</b> in the same folder. Customers scan this QR to send files directly to your RAM — zero cloud storage.
+      </div>
+      <div class="btn-row">
+        <button class="secondary" onclick="copyCustomerLink()">Copy Link</button>
+        <button class="secondary" onclick="document.getElementById('localFile').click()">Open Photo/Doc</button>
+      </div>
+      <input type="file" id="localFile" accept="image/*" style="display:none" />
+
+      <h2>Incoming Queue (<span id="queueCount">0</span>)</h2>
+      <div class="queue-list" id="queueList">
+        <div class="hint" style="text-align:center; padding:12px;">Waiting for customer uploads...</div>
+      </div>
+    </div>
+
+    <!-- Center Column: Live Canvas Editor -->
+    <div class="card order-workspace">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <h2 style="border:none; padding:0;">Workspace Preview</h2>
+        <div class="btn-row" style="flex:0 0 auto;">
+          <button class="success" id="btnAutoEnhance" onclick="autoEnhance()">AI Enhance</button>
+          <button id="btnBgRemove" onclick="runBgRemove()">AI Remove BG</button>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="modePhotoBtn" class="active-mode" onclick="setDragMode('photo')">✋ Drag Photo</button>
+        <button id="modeBlazerBtn" class="secondary" onclick="setDragMode('blazer')">🧥 Drag Blazer</button>
+      </div>
+
+      <div class="status-line" id="statusLine">Touch & drag on canvas to move. Use 2 fingers to pinch-zoom on phone.</div>
+      <div class="canvas-wrap">
+        <canvas id="editorCanvas" width="600" height="600"></canvas>
+      </div>
+      <div class="btn-row">
+        <button class="success" onclick="downloadA4PDF()">Download A4 Print PDF</button>
+        <button onclick="downloadSingleJPG()">Download Single JPG (300 DPI)</button>
+      </div>
+    </div>
+
+    <!-- Right Column: Size, Color & Blazer Controls -->
+    <div class="card order-controls">
+      <h2>Print Size & Layout</h2>
+      <div>
+        <label>Document / Photo Preset</label>
+        <select id="presetSelect" onchange="applyPreset()">
+          <option value="indian_visa">Indian Visa Photo (2×2 in / 50.8×50.8 mm)</option>
+          <option value="bd_passport">BD Passport Photo (35×45 mm)</option>
+          <option value="stamp">Stamp Photo (20×25 mm)</option>
+          <option value="nid">NID Card (85.6×54 mm)</option>
+          <option value="passport_single">Passport Data Page (125×88 mm)</option>
+          <option value="passport_double">Passport Open 2-Page (125×176 mm)</option>
+          <option value="a4_doc">A4 Document (210×297 mm)</option>
+        </select>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div>
+          <label>Copies on A4</label>
+          <input type="number" id="copiesInput" value="6" min="1" max="30" />
+        </div>
+        <div>
+          <label>BG Color</label>
+          <input type="color" id="bgColor" value="#ffffff" oninput="draw()" />
+        </div>
+      </div>
+
+      <h2>Manual Move (Touch Pad)</h2>
+      <div class="nudge-grid">
+        <div></div>
+        <button class="secondary" onclick="nudge(0, -12)">▲</button>
+        <div></div>
+        <button class="secondary" onclick="nudge(-12, 0)">◀</button>
+        <button class="secondary" onclick="resetPosition()">Reset</button>
+        <button class="secondary" onclick="nudge(12, 0)">▶</button>
+        <div></div>
+        <button class="secondary" onclick="nudge(0, 12)">▼</button>
+        <div></div>
+      </div>
+
+      <h2>Zoom & Color Balance</h2>
+      <div class="slider-box">
+        <label>Zoom <span id="zoomVal">100%</span></label>
+        <input type="range" id="zoom" min="20" max="300" value="100" oninput="draw()" />
+      </div>
+      <div class="slider-box">
+        <label>Brightness <span id="briVal">100%</span></label>
+        <input type="range" id="brightness" min="50" max="160" value="100" oninput="draw()" />
+      </div>
+      <div class="slider-box">
+        <label>Contrast <span id="conVal">100%</span></label>
+        <input type="range" id="contrast" min="50" max="160" value="100" oninput="draw()" />
+      </div>
+      <div class="slider-box">
+        <label>Saturation <span id="satVal">100%</span></label>
+        <input type="range" id="saturation" min="0" max="180" value="100" oninput="draw()" />
+      </div>
+
+      <h2>Blazer Overlay (PNG)</h2>
+      <div class="btn-row">
+        <button class="secondary" onclick="document.getElementById('blazerFile').click()">Upload Blazer PNG</button>
+        <button class="secondary" onclick="clearBlazer()">Remove</button>
+      </div>
+      <input type="file" id="blazerFile" accept="image/png,image/*" style="display:none" />
+      <div class="slider-box">
+        <label>Blazer Scale <span id="blScaleVal">90%</span></label>
+        <input type="range" id="blScale" min="30" max="200" value="90" oninput="draw()" />
+      </div>
+      <div class="slider-box">
+        <label>Blazer Vertical Position <span id="blYVal">65%</span></label>
+        <input type="range" id="blY" min="10" max="120" value="65" oninput="draw()" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PRESETS = {
+      indian_visa:     { label: 'Indian Visa (2x2 in)', wMm: 50.8, hMm: 50.8, defaultCopies: 6, bg: '#ffffff' },
+      bd_passport:     { label: 'BD Passport (35x45 mm)', wMm: 35,   hMm: 45,   defaultCopies: 8, bg: '#d9eeff' },
+      stamp:           { label: 'Stamp (20x25 mm)', wMm: 20,   hMm: 25,   defaultCopies: 16, bg: '#ffffff' },
+      nid:             { label: 'NID Card (85.6x54 mm)', wMm: 85.6, hMm: 54,   defaultCopies: 2, bg: '#ffffff' },
+      passport_single: { label: 'Passport 1-Page (125x88 mm)', wMm: 125, hMm: 88, defaultCopies: 1, bg: '#ffffff' },
+      passport_double: { label: 'Passport 2-Page (125x176 mm)', wMm: 125, hMm: 176, defaultCopies: 1, bg: '#ffffff' },
+      a4_doc:          { label: 'A4 Document (210x297 mm)', wMm: 200, hMm: 287, defaultCopies: 1, bg: '#ffffff' }
+    };
+
+    const canvas = document.getElementById('editorCanvas');
+    const ctx = canvas.getContext('2d');
+    let mainImg = null;
+    let blazerImg = null;
+    let offsetX = 0, offsetY = 0;
+    let blazerOffsetX = 0, blazerOffsetY = 0;
+    let dragMode = 'photo'; // 'photo' | 'blazer'
+    let queue = [];
+    let customerUrl = '';
+
+    // 1. Setup PeerJS for Zero-Storage Direct Transfer
+    const roomId = 'SPS-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+    const peer = new Peer(roomId);
+
+    peer.on('open', (id) => {
+      document.getElementById('connStatus').textContent = 'Ready';
+      document.getElementById('connStatus').className = 'badge';
+      document.getElementById('roomIdText').textContent = 'Room ID: ' + id;
+
+      const base = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
+      customerUrl = base + 'customer.html?room=' + encodeURIComponent(id);
+      document.getElementById('qrBox').innerHTML = '';
+      new QRCode(document.getElementById('qrBox'), { text: customerUrl, width: 150, height: 150 });
+    });
+
+    peer.on('error', () => {
+      document.getElementById('connStatus').textContent = 'Offline';
+      document.getElementById('connStatus').className = 'badge warn';
+    });
+
+    peer.on('connection', (conn) => {
+      conn.on('data', (data) => {
+        if (data && data.image) {
+          queue.unshift(data);
+          renderQueue();
+          setStatus(`New order: ${data.name || 'Customer'}`);
+        }
+      });
+    });
+
+    function copyCustomerLink() {
+      if (!customerUrl) return;
+      navigator.clipboard.writeText(customerUrl);
+      setStatus('Customer upload link copied!');
+    }
+
+    function setDragMode(mode) {
+      dragMode = mode;
+      document.getElementById('modePhotoBtn').className = mode === 'photo' ? 'active-mode' : 'secondary';
+      document.getElementById('modeBlazerBtn').className = mode === 'blazer' ? 'active-mode' : 'secondary';
+      setStatus(mode === 'photo' ? 'Drag mode: Photo' : 'Drag mode: Blazer PNG');
+    }
+
+    function renderQueue() {
+      document.getElementById('queueCount').textContent = queue.length;
+      const list = document.getElementById('queueList');
+      if (!queue.length) {
+        list.innerHTML = '<div class="hint" style="text-align:center; padding:12px;">Waiting for customer uploads...</div>';
+        return;
+      }
+      list.innerHTML = '';
+      queue.forEach((item, idx) => {
+        const div = document.createElement('div');
+        div.className = 'queue-item';
+        div.innerHTML = `
+          <img src="${item.image}" alt="thumb" />
+          <div class="queue-meta">
+            <b>${item.name || 'Customer'}</b><br/>
+            ${PRESETS[item.preset]?.label || item.preset} | Qty: ${item.copies || 1}<br/>
+            ${item.blazer ? '<span style="color:#38bdf8;">+ Blazer Requested</span>' : 'No Blazer'}
+          </div>
+        `;
+        div.onclick = () => loadFromQueue(idx);
+        list.appendChild(div);
+      });
+    }
+
+    function loadFromQueue(idx) {
+      const item = queue[idx];
+      if (item.preset && PRESETS[item.preset]) {
+        document.getElementById('presetSelect').value = item.preset;
+        applyPreset();
+      }
+      if (item.copies) document.getElementById('copiesInput').value = item.copies;
+      loadImageFromDataUrl(item.image);
+      setStatus(`Loaded ${item.name || 'order'}.`);
+    }
+
+    // 2. Local File Loaders
+    document.getElementById('localFile').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => loadImageFromDataUrl(ev.target.result);
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('blazerFile').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          blazerImg = img;
+          blazerOffsetX = 0; blazerOffsetY = 0;
+          setDragMode('blazer');
+          draw();
+          setStatus('Blazer PNG added! Switch between Drag Photo / Drag Blazer anytime.');
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    function clearBlazer() { blazerImg = null; blazerOffsetX = 0; blazerOffsetY = 0; setDragMode('photo'); draw(); }
+
+    function loadImageFromDataUrl(src) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        mainImg = img;
+        offsetX = 0; offsetY = 0;
+        document.getElementById('zoom').value = 100;
+        draw();
+      };
+      img.src = src;
+    }
+
+    // 3. Preset & Drawing Logic
+    function applyPreset() {
+      const p = PRESETS[document.getElementById('presetSelect').value];
+      const maxDim = 600;
+      if (p.wMm >= p.hMm) {
+        canvas.width = maxDim;
+        canvas.height = Math.round(maxDim * (p.hMm / p.wMm));
+      } else {
+        canvas.height = maxDim;
+        canvas.width = Math.round(maxDim * (p.wMm / p.hMm));
+      }
+      document.getElementById('copiesInput').value = p.defaultCopies;
+      document.getElementById('bgColor').value = p.bg;
+      draw();
+    }
+
+    function nudge(dx, dy) {
+      if (dragMode === 'blazer' && blazerImg) {
+        blazerOffsetX += dx;
+        blazerOffsetY += dy;
+      } else {
+        offsetX += dx;
+        offsetY += dy;
+      }
+      draw();
+    }
+
+    function resetPosition() {
+      if (dragMode === 'blazer') {
+        blazerOffsetX = 0; blazerOffsetY = 0;
+      } else {
+        offsetX = 0; offsetY = 0;
+        document.getElementById('zoom').value = 100;
+      }
+      draw();
+    }
+
+    function draw() {
+      const bg = document.getElementById('bgColor').value;
+      const zoom = parseInt(document.getElementById('zoom').value, 10) / 100;
+      const bri = document.getElementById('brightness').value;
+      const con = document.getElementById('contrast').value;
+      const sat = document.getElementById('saturation').value;
+      const blScale = parseInt(document.getElementById('blScale').value, 10) / 100;
+      const blY = parseInt(document.getElementById('blY').value, 10) / 100;
+
+      document.getElementById('zoomVal').textContent = Math.round(zoom * 100) + '%';
+      document.getElementById('briVal').textContent = bri + '%';
+      document.getElementById('conVal').textContent = con + '%';
+      document.getElementById('satVal').textContent = sat + '%';
+      document.getElementById('blScaleVal').textContent = Math.round(blScale * 100) + '%';
+      document.getElementById('blYVal').textContent = Math.round(blY * 100) + '%';
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (mainImg) {
+        ctx.save();
+        ctx.filter = `brightness(${bri}%) contrast(${con}%) saturate(${sat}%)`;
+        const scale = Math.max(canvas.width / mainImg.width, canvas.height / mainImg.height) * zoom;
+        const w = mainImg.width * scale;
+        const h = mainImg.height * scale;
+        const x = (canvas.width - w) / 2 + offsetX;
+        const y = (canvas.height - h) / 2 + offsetY;
+        ctx.drawImage(mainImg, x, y, w, h);
+        ctx.restore();
+      }
+
+      if (blazerImg) {
+        const bw = canvas.width * blScale;
+        const bh = blazerImg.height * (bw / blazerImg.width);
+        const bx = (canvas.width - bw) / 2 + blazerOffsetX;
+        const by = canvas.height * blY - bh / 2 + blazerOffsetY;
+        ctx.drawImage(blazerImg, bx, by, bw, bh);
+      }
+    }
+
+    // 4. Unified Pointer + Touch Drag & Pinch-to-Zoom
+    function getScaleRatio() {
+      const rect = canvas.getBoundingClientRect();
+      return { rx: canvas.width / rect.width, ry: canvas.height / rect.height };
+    }
+
+    let isDragging = false, lastX = 0, lastY = 0;
+    let initialPinchDist = null, initialZoom = 100;
+
+    canvas.addEventListener('mousedown', (e) => {
+      isDragging = true; lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener('mouseup', () => isDragging = false);
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      const { rx, ry } = getScaleRatio();
+      const dx = (e.clientX - lastX) * rx;
+      const dy = (e.clientY - lastY) * ry;
+      lastX = e.clientX; lastY = e.clientY;
+      if (dragMode === 'blazer' && blazerImg) { blazerOffsetX += dx; blazerOffsetY += dy; }
+      else if (mainImg) { offsetX += dx; offsetY += dy; }
+      draw();
+    });
+
+    canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1) {
+        isDragging = true;
+        lastX = e.touches[0].clientX;
+        lastY = e.touches[0].clientY;
+        initialPinchDist = null;
+      } else if (e.touches.length === 2) {
+        isDragging = false;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        initialPinchDist = Math.hypot(dx, dy);
+        initialZoom = parseInt(document.getElementById('zoom').value, 10);
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1 && isDragging) {
+        const { rx, ry } = getScaleRatio();
+        const dx = (e.touches[0].clientX - lastX) * rx;
+        const dy = (e.touches[0].clientY - lastY) * ry;
+        lastX = e.touches[0].clientX;
+        lastY = e.touches[0].clientY;
+        if (dragMode === 'blazer' && blazerImg) { blazerOffsetX += dx; blazerOffsetY += dy; }
+        else if (mainImg) { offsetX += dx; offsetY += dy; }
+        draw();
+      } else if (e.touches.length === 2 && initialPinchDist) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        const factor = dist / initialPinchDist;
+        if (dragMode === 'blazer' && blazerImg) {
+          let newScale = Math.min(200, Math.max(30, Math.round(90 * factor)));
+          document.getElementById('blScale').value = newScale;
+        } else {
+          let newZoom = Math.min(300, Math.max(20, Math.round(initialZoom * factor)));
+          document.getElementById('zoom').value = newZoom;
+        }
+        draw();
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', () => { isDragging = false; initialPinchDist = null; });
+
+    // 5. AI Auto-Enhance & Free Browser AI Background Removal
+    function autoEnhance() {
+      document.getElementById('brightness').value = 108;
+      document.getElementById('contrast').value = 112;
+      document.getElementById('saturation').value = 105;
+      draw();
+      setStatus('Auto Enhance applied.');
+    }
+
+    async function runBgRemove() {
+      if (!mainImg) return setStatus('Please load a photo first.');
+      const btn = document.getElementById('btnBgRemove');
+      btn.disabled = true;
+      setStatus('Loading free browser AI model... (1st time takes ~15-30s)');
+      try {
+        const module = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/dist/index.mjs');
+        const removeBackground = module.default || module.removeBackground;
+        const blob = await removeBackground(mainImg.src);
+        const url = URL.createObjectURL(blob);
+        loadImageFromDataUrl(url);
+        setStatus('Background removed!');
+      } catch (err) {
+        console.error(err);
+        setStatus('AI BG Remove failed (requires modern browser & internet on first load).');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // 6. Downloads
+    function downloadSingleJPG() {
+      if (!mainImg) return setStatus('No image loaded to download.');
+      const presetKey = document.getElementById('presetSelect').value;
+      const a = document.createElement('a');
+      a.download = `${presetKey}_300dpi.jpg`;
+      a.href = canvas.toDataURL('image/jpeg', 0.98);
+      a.click();
+      setStatus('Single JPG saved.');
+    }
+
+    function downloadA4PDF() {
+      if (!mainImg) return setStatus('No image loaded to export PDF.');
+      const { jsPDF } = window.jspdf;
+      const p = PRESETS[document.getElementById('presetSelect').value];
+      const copies = Math.max(1, parseInt(document.getElementById('copiesInput').value, 10) || 1);
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const imgData = canvas.toDataURL('image/jpeg', 0.98);
+
+      const pageW = 210, margin = 8, gap = 4;
+      let x = margin, y = margin;
+
+      for (let i = 0; i < copies; i++) {
+        if (x + p.wMm > pageW - margin) {
+          x = margin;
+          y += p.hMm + gap;
+        }
+        if (y + p.hMm > 297 - margin) {
+          doc.addPage();
+          x = margin;
+          y = margin;
+        }
+        doc.addImage(imgData, 'JPEG', x, y, p.wMm, p.hMm);
+        doc.setDrawColor(200);
+        doc.setLineWidth(0.2);
+        doc.rect(x, y, p.wMm, p.hMm);
+        x += p.wMm + gap;
+      }
+      doc.save(`Print_${document.getElementById('presetSelect').value}_A4.pdf`);
+      setStatus('A4 exact-size PDF downloaded! Print at 100% Actual Size.');
+    }
+
+    function clearAll() {
+      mainImg = null; blazerImg = null; queue = [];
+      offsetX = 0; offsetY = 0; blazerOffsetX = 0; blazerOffsetY = 0;
+      document.getElementById('brightness').value = 100;
+      document.getElementById('contrast').value = 100;
+      document.getElementById('saturation').value = 100;
+      renderQueue();
+      draw();
+      setStatus('All customer data cleared.');
+    }
+
+    function setStatus(msg) {
+      document.getElementById('statusLine').textContent = msg;
+    }
+
+    applyPreset();
+  </script>
+</body>
+</html>
+"""
+
+with open("admin-v2.html", "w", encoding="utf-8") as f:
+    f.write(admin_v2_html)
+
+print("Generated admin-v2.html successfully.")
+
