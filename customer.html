@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Upload Photo / Document — Smart Print</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 18px; display: flex; justify-content: center; }
+    .card {
+      width: 100%; max-width: 440px; background: #1e293b; border: 1px solid #334155;
+      border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    }
+    h1 { margin: 0; font-size: 20px; text-align: center; }
+    p.sub { margin: 0; font-size: 13px; color: #94a3b8; text-align: center; }
+    label { font-size: 13px; color: #cbd5e1; margin-bottom: 4px; display: block; font-weight: 600; }
+    input[type="text"], input[type="number"], select, input[type="file"] {
+      width: 100%; background: #0f172a; color: #f8fafc; border: 1px solid #334155;
+      border-radius: 10px; padding: 10px 12px; font-size: 14px;
+    }
+    .check-row { display: flex; align-items: center; gap: 10px; background: #0f172a; padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; }
+    .check-row input { width: 18px; height: 18px; }
+    button {
+      background: #10b981; color: white; border: none; border-radius: 10px;
+      padding: 13px; font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    #preview { width: 100%; max-height: 220px; object-fit: contain; border-radius: 10px; display: none; background: #020617; }
+    #status { font-size: 13px; text-align: center; color: #38bdf8; min-height: 20px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Smart Print Upload</h1>
+    <p class="sub">Direct transfer to shop PC — no files saved on server.</p>
+
+    <div>
+      <label>Your Name (Optional)</label>
+      <input type="text" id="custName" placeholder="e.g. Rahim" />
+    </div>
+
+    <div>
+      <label>What do you want to print?</label>
+      <select id="preset">
+        <option value="indian_visa">Indian Visa Photo (2×2 inch)</option>
+        <option value="bd_passport">BD Passport Photo (35×45 mm)</option>
+        <option value="stamp">Stamp Photo (20×25 mm)</option>
+        <option value="nid">NID Card (Actual Size)</option>
+        <option value="passport_single">Passport Data Page (1 Page)</option>
+        <option value="passport_double">Passport Open (2 Pages)</option>
+        <option value="a4_doc">A4 Document Print</option>
+      </select>
+    </div>
+
+    <div>
+      <label>Number of Copies</label>
+      <input type="number" id="copies" value="4" min="1" max="30" />
+    </div>
+
+    <div class="check-row">
+      <input type="checkbox" id="blazer" />
+      <label for="blazer" style="margin:0; font-weight:500;">Add Formal Blazer / Suit (if photo)</label>
+    </div>
+
+    <div>
+      <label>Select Photo or Document</label>
+      <input type="file" id="fileInput" accept="image/*" />
+    </div>
+
+    <img id="preview" alt="Preview" />
+    <div id="status">Ready to connect...</div>
+    <button id="sendBtn" onclick="sendToShop()">Send to Shop PC</button>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const roomId = params.get('room');
+    let selectedDataUrl = null;
+
+    if (!roomId) {
+      document.getElementById('status').textContent = 'Invalid QR link — missing shop room ID.';
+      document.getElementById('sendBtn').disabled = true;
+    }
+
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        selectedDataUrl = ev.target.result;
+        const img = document.getElementById('preview');
+        img.src = selectedDataUrl;
+        img.style.display = 'block';
+      };
+      reader.readAsDataURL(file);
+    });
+
+    function sendToShop() {
+      if (!selectedDataUrl) {
+        document.getElementById('status').textContent = 'Please select a photo or document first.';
+        return;
+      }
+      const btn = document.getElementById('sendBtn');
+      btn.disabled = true;
+      document.getElementById('status').textContent = 'Connecting to shop PC...';
+
+      const peer = new Peer();
+      peer.on('open', () => {
+        const conn = peer.connect(roomId);
+        conn.on('open', () => {
+          conn.send({
+            name: document.getElementById('custName').value.trim() || 'Customer',
+            preset: document.getElementById('preset').value,
+            copies: parseInt(document.getElementById('copies').value, 10) || 1,
+            blazer: document.getElementById('blazer').checked,
+            image: selectedDataUrl
+          });
+          document.getElementById('status').textContent = 'Sent successfully! Please inform the shop counter.';
+        });
+        conn.on('error', () => {
+          document.getElementById('status').textContent = 'Connection failed. Ask shop to refresh QR.';
+          btn.disabled = false;
+        });
+      });
+    }
+  </script>
+</body>
+</html>
